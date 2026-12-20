@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Nazhika Clock</title>
+<meta name="claude:search" content="A Vedic astrology clock showing time in nazhika and vinazhika counted from local sunrise, with live sidereal planet positions, panchang (tithi, nakshatra, yoga, karana, vara) and a converter between nazhika and conventional time. Includes an analog dial with nazhika and vinazhika hands and Malayalam names for Kerala users, like a Malayalam panchang.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#b4561b">
+<link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>@font-face{font-family:"Noto Sans Malayalam";font-weight:400;src:url(fonts/noto-sans-malayalam-malayalam-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Noto Sans Malayalam";font-weight:700;src:url(fonts/noto-sans-malayalam-malayalam-700-normal.woff2) format("woff2")}</style>
+<script src="lib/astronomy.browser.min.js"></script>
+<style>
+:root{--bg:#fbf7ef;--card:#fff;--tx:#2a2118;--mu:#7a6a58;--ac:#b4561b;--bd:#e6dccb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17120d;--card:#221b14;--tx:#f1e8da;--mu:#a8987f;--ac:#f0914e;--bd:#3a2f24}}
+:root[data-theme="dark"]{--bg:#17120d;--card:#221b14;--tx:#f1e8da;--mu:#a8987f;--ac:#f0914e;--bd:#3a2f24}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px 'Noto Sans Malayalam',system-ui,sans-serif;padding:12px;max-width:760px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:12px}
+h2{margin:0 0 8px;font-size:14px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em}
+.big{font-size:44px;font-weight:700;color:var(--ac);font-variant-numeric:tabular-nums}
+.mu{color:var(--mu);font-size:14px}
+.face{fill:var(--card);stroke:var(--bd);stroke-width:2}.tk{stroke:var(--mu)}.hn{stroke:var(--tx);stroke-width:6;stroke-linecap:round}.hv{stroke:var(--ac);stroke-width:2;stroke-linecap:round}.hub{fill:var(--ac)}text.nm{fill:var(--tx);font-size:10px;text-anchor:middle}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.g div b{display:block;font-size:12px;color:var(--mu);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left}
+.sc{overflow-x:auto}
+input,button{font:inherit;padding:7px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);max-width:100%}
+button{background:var(--ac);color:#fff;border:0;cursor:pointer}
+.bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ac)}
+</style></head><body>
+<div class="card"><h2>Nazhika clock · <span id="loc"></span></h2>
+<div class="big" id="nv">--</div><div class="mu" id="conv"></div>
+<div class="bar"><i id="pb" style="width:0"></i></div>
+<div class="mu" id="sr" style="margin-top:6px"></div></div>
+
+<div class="card" style="text-align:center"><h2>Dial · ഘടികാരം</h2>
+<svg viewBox="-110 -110 220 220" width="280" style="max-width:100%"><circle r="106" class="face"/><g id="tk"></g><line id="hn" class="hn" x1="0" y1="8" x2="0" y2="-55"/><line id="hv" class="hv" x1="0" y1="14" x2="0" y2="-88"/><circle r="4" class="hub"/></svg>
+<div class="mu">Top = sunrise. Thick hand: nazhika (one turn per day, 60 marks). Red hand: vinazhika (one turn per nazhika, 24 min).</div></div>
+<div class="card"><h2>Panchang · പഞ്ചാംഗം</h2><div class="g" id="pc"></div></div>
+<div class="card"><h2>Planets (sidereal, Lahiri)</h2><div class="sc"><table id="pl"></table></div></div>
+
+<div class="card"><h2>Converter</h2>
+<p class="mu">Date <input type="date" id="cd"></p>
+<p>Nazhika <input type="number" id="cn" min="0" max="59" value="0" style="width:70px"> Vinazhika <input type="number" id="cv" min="0" max="59" value="0" style="width:70px"> <button id="b1">→ Clock time</button></p>
+<p>Clock time <input type="time" id="ct" step="1"> <button id="b2">→ Nazhika</button></p>
+<div id="cr" class="big" style="font-size:24px"></div></div>
+
+<div class="card"><h2>Location</h2>
+<input id="la" type="number" step="0.0001" placeholder="Latitude" style="width:110px"> <input id="lo" type="number" step="0.0001" placeholder="Longitude" style="width:110px"> <button id="sv">Save</button> <button id="gp">Use GPS</button>
+<select id="cs"></select> <select id="md"></select>
+<div class="mu" id="off"></div><div class="mu">Time zone: <span id="tz"></span>. All calculations run on this device.</div></div>
+
+<script>
+const R="Mesha Vrishabha Mithuna Karka Simha Kanya Tula Vrischika Dhanu Makara Kumbha Meena".split(" "),
+N="Ashwini Bharani Krittika Rohini Mrigashira Ardra Punarvasu Pushya Ashlesha Magha PurvaPhalguni UttaraPhalguni Hasta Chitra Swati Vishakha Anuradha Jyeshtha Mula PurvaAshadha UttaraAshadha Shravana Dhanishta Shatabhisha PurvaBhadrapada UttaraBhadrapada Revati".split(" "),
+T="Pratipada Dwitiya Tritiya Chaturthi Panchami Shashthi Saptami Ashtami Navami Dashami Ekadashi Dwadashi Trayodashi Chaturdashi".split(" "),
+Y="Vishkambha Priti Ayushman Saubhagya Shobhana Atiganda Sukarma Dhriti Shula Ganda Vriddhi Dhruva Vyaghata Harshana Vajra Siddhi Vyatipata Variyan Parigha Shiva Siddha Sadhya Shubha Shukla Brahma Indra Vaidhriti".split(" "),
+K="Bava Balava Kaulava Taitila Gara Vanija Vishti".split(" "),
+V="Ravivara Somavara Mangalavara Budhavara Guruvara Shukravara Shanivara".split(" "),
+P=["Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn"],
+RM="മേടം ഇടവം മിഥുനം കർക്കടകം ചിങ്ങം കന്നി തുലാം വൃശ്ചികം ധനു മകരം കുംഭം മീനം".split(" "),
+NM="അശ്വതി ഭരണി കാർത്തിക രോഹിണി മകയിരം തിരുവാതിര പുണർതം പൂയം ആയില്യം മകം പൂരം ഉത്രം അത്തം ചിത്തിര ചോതി വിശാഖം അനിഴം തൃക്കേട്ട മൂലം പൂരാടം ഉത്രാടം തിരുവോണം അവിട്ടം ചതയം പൂരുരുട്ടാതി ഉത്രട്ടാതി രേവതി".split(" "),
+TM="പ്രതിപദം ദ്വിതീയ തൃതീയ ചതുർഥി പഞ്ചമി ഷഷ്ഠി സപ്തമി അഷ്ടമി നവമി ദശമി ഏകാദശി ദ്വാദശി ത്രയോദശി ചതുർദശി".split(" "),
+VM="ഞായർ തിങ്കൾ ചൊവ്വ ബുധൻ വ്യാഴം വെള്ളി ശനി".split(" "),
+PM="സൂര്യൻ ചന്ദ്രൻ ചൊവ്വ ബുധൻ വ്യാഴം ശുക്രൻ ശനി രാഹു കേതു".split(" "),
+B=(m,e)=>m+' <span class="mu">('+e+')</span>';
+const $=i=>document.getElementById(i),M=(x,m)=>((x%m)+m)%m,pad=n=>String(n).padStart(2,"0");
+let loc={lat:8.5241,lon:76.9366};
+try{const s=JSON.parse(localStorage.getItem("nz-loc"));if(s&&isFinite(s.lat))loc=s}catch(e){}
+function setLoc(l){loc=l;try{localStorage.setItem("nz-loc",JSON.stringify(l))}catch(e){}$("la").value=l.lat;$("lo").value=l.lon;$("loc").textContent=l.lat.toFixed(4)+"°, "+l.lon.toFixed(4)+"°";cache=null;showOff()}
+$("tz").textContent=Intl.DateTimeFormat().resolvedOptions().timeZone;
+const obs=()=>new Astronomy.Observer(loc.lat,loc.lon,0);
+const rise=d=>Astronomy.SearchRiseSet("Sun",obs(),+1,d,2).date;
+let cache=null;
+function sunrises(now){ // last and next sunrise around now
+ if(cache&&cache.a<=now&&now<cache.b)return cache;
+ let a=rise(new Date(now-36e5*30)),b=rise(new Date(a.getTime()+6e4));
+ while(b<=now){a=b;b=rise(new Date(a.getTime()+6e4))}
+ return cache={a,b}}
+const ayan=d=>23.853+0.013969*((d-Date.UTC(2000,0,1,12))/31557600000);
+function trop(b,d){const t=Astronomy.MakeTime(d);return Astronomy.Ecliptic(Astronomy.GeoVector(b,t,true)).elon}
+function sid(b,d){
+ if(b==="Rahu"||b==="Ketu"){const T=(d-Date.UTC(2000,0,1,12))/3155760000000;let o=125.04452-1934.136261*T;if(b==="Ketu")o+=180;return M(o-ayan(d),360)}
+ return M(trop(b,d)-ayan(d),360)}
+const fmt=l=>{const r=Math.floor(l/30),d=l%30;return B(RM[r],R[r])+" "+Math.floor(d)+"°"+pad(Math.floor((d%1)*60))+"′"};
+const nak=l=>{const x=l/(360/27),i=Math.floor(x);return B(NM[i],N[i])+" · പാദം "+(Math.floor((x%1)*4)+1)};
+let mode="std";try{mode=localStorage.getItem("nz-mode")||"std"}catch(e){}
+const MN={lmt:"LMT",sol:"Solar",std:"Device"},MT={lmt:"Local mean time (from GPS longitude)",sol:"Apparent solar time (sundial)",std:"Device standard time"};
+const eot=ms=>{const u=new Date(ms),n=Math.floor((ms-Date.UTC(u.getUTCFullYear(),0,0))/864e5),B=2*Math.PI*(n-81)/365;return(9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B))*6e4};
+const off=ms=>mode==="std"?-new Date(ms).getTimezoneOffset()*6e4:loc.lon/15*36e5+(mode==="sol"?eot(ms):0);
+const sh=ms=>new Date(+ms+off(+ms)),TT=ms=>{const d=sh(ms);return pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+":"+pad(d.getUTCSeconds())},DS=ms=>sh(ms).toISOString().slice(0,10);
+const clock=d=>TT(+d);
+function fromL(y,m,d,h,mi,sc){if(mode==="std")return new Date(y,m-1,d,h,mi,sc).getTime();const b=Date.UTC(y,m-1,d,h,mi,sc);return b-off(b-off(b))}
+function showOff(){const m=Math.round(loc.lon*4),a=Math.abs(m);$("off").textContent="For reference, GPS longitude offset from UTC: "+(m<0?"-":"+")+Math.floor(a/60)+"h "+pad(a%60)+"m (4 min per degree). Device zone differs by "+Math.round(m+new Date().getTimezoneOffset()*-1)+" min."}
+function nz(now){const{a}=sunrises(now);const e=(now-a)/6e4/24;return{n:Math.floor(e),v:Math.floor((e%1)*60),a}}
+function tick(){
+ const now=Date.now(),{a,b}=sunrises(now),e=(now-a)/6e4/24,n=Math.floor(e),v=Math.floor((e%1)*60);
+ $("nv").textContent="N "+pad(n)+" : V "+pad(v);
+ $("conv").textContent=MN[mode]+" "+clock(new Date(now))+" (device "+new Date(now).toLocaleTimeString([],{hour12:false})+")"+" · "+VM[sh(a).getUTCDay()];
+ $("pb").style.width=(100*(now-a)/(b-a))+"%";
+ $("hn").setAttribute("transform","rotate("+(e/60*360)+")");$("hv").setAttribute("transform","rotate("+((e%1)*360)+")");
+ $("sr").textContent="Sunrise "+clock(a)+" · next "+clock(b)+" · day length from sunrise "+((b-a)/36e5).toFixed(3)+" h";
+ const d=new Date(now),S=sid("Sun",d),Mo=sid("Moon",d),df=M(Mo-S,360),ti=Math.floor(df/12),kn=Math.floor(df/6);
+ const tn=B((ti<15?"ശുക്ലപക്ഷം · ":"കൃഷ്ണപക്ഷം · ")+(ti===14?"പൗർണമി":ti===29?"അമാവാസി":TM[ti%15]),(ti<15?"Shukla ":"Krishna ")+(ti===14?"Purnima":ti===29?"Amavasya":T[ti%15]));
+ const kr=kn===0?"Kimstughna":kn>=57?["Shakuni","Chatushpada","Naga"][kn-57]:K[(kn-1)%7];
+ const y=Y[Math.floor(M(S+Mo,360)/(360/27))];
+ const mr=Math.floor(Mo/30),sr=Math.floor(sid("Sun",a)/30);
+ const items=[["തിഥി · Tithi",tn],["നക്ഷത്രം · Nakshatra",nak(Mo)],["യോഗം · Yoga",y],["കരണം · Karana",kr],["വാരം · Vara",B(VM[sh(a).getUTCDay()],V[sh(a).getUTCDay()])],["ചന്ദ്രരാശി · Moon rashi",B(RM[mr],R[mr])],["മലയാള മാസം (approx.)",B(RM[sr],R[sr])]];
+ $("pc").innerHTML=items.map(x=>"<div><b>"+x[0]+"</b>"+x[1]+"</div>").join("");
+ const d2=new Date(now+36e5);
+ let h="<tr><th>ഗ്രഹം</th><th>രാശി · സ്ഥാനം</th><th>നക്ഷത്രം</th><th></th></tr>";
+ const PL=P.concat(["Rahu","Ketu"]);for(const p of PL){const l=sid(p,d);let r="";
+  if(!["Sun","Moon","Rahu","Ketu"].includes(p)){r=M(sid(p,d2)-l+180,360)-180<0?"℞":""} if(p==="Rahu"||p==="Ketu")r="℞";
+  h+="<tr><td>"+B(PM[PL.indexOf(p)],p)+"</td><td>"+fmt(l)+"</td><td>"+nak(l)+"</td><td>"+r+"</td></tr>"}
+ $("pl").innerHTML=h}
+function dayRise(ds){const [y,m,d]=ds.split("-").map(Number);return rise(new Date(fromL(y,m,d,0,0,0)))}
+$("b1").onclick=()=>{if(!$("cd").value)return;const a=dayRise($("cd").value),ms=($("cn").value*24*60+$("cv").value*24)*1000,t=new Date(a.getTime()+ms);
+ $("cr").textContent=DS(+t)+" "+TT(+t)+" (sunrise "+clock(a)+")"};
+$("b2").onclick=()=>{if(!$("cd").value||!$("ct").value)return;const a=dayRise($("cd").value),[y,m,d]=$("cd").value.split("-").map(Number),[h,mi,s]=$("ct").value.split(":").map(Number),t=new Date(fromL(y,m,d,h,mi,s||0));
+ let e=(t-a)/6e4/24,note="";if(e<0){e+=60;note=" (previous day's count)"}
+ $("cr").textContent="N "+pad(Math.floor(e))+" : V "+pad(Math.floor((e%1)*60))+note}
+$("sv").onclick=()=>{const la=parseFloat($("la").value),lo=parseFloat($("lo").value);if(isFinite(la)&&isFinite(lo)){setLoc({lat:la,lon:lo});tick()}};
+$("gp").onclick=()=>{if(!navigator.geolocation){$("off").textContent="GPS not supported.";return}navigator.geolocation.getCurrentPosition(p=>{setLoc({lat:p.coords.latitude,lon:p.coords.longitude});tick()},()=>{$("off").textContent="GPS unavailable: allow location access (HTTPS needed). Using saved or default coordinates."},{enableHighAccuracy:true,timeout:15000})};
+$("md").innerHTML=Object.keys(MT).map(k=>'<option value="'+k+'">'+MT[k]+'</option>').join("");$("md").value=mode;
+$("md").onchange=()=>{mode=$("md").value;try{localStorage.setItem("nz-mode",mode)}catch(e){}$("cd").value=DS(Date.now());tick()};
+const C={"തിരുവനന്തപുരം":[8.5241,76.9366],"കൊച്ചി":[9.9312,76.2673],"കോഴിക്കോട്":[11.2588,75.7804],"തൃശ്ശൂർ":[10.5276,76.2144],"കണ്ണൂർ":[11.8745,75.3704]};
+$("cs").innerHTML="<option value=''>Kerala cities…</option>"+Object.keys(C).map(k=>"<option>"+k+"</option>").join("");
+$("cs").onchange=()=>{const c=C[$("cs").value];if(c){setLoc({lat:c[0],lon:c[1]});tick()}};
+let s="";for(let i=0;i<60;i++){const q=i*Math.PI/30,l=i%5?4:9,sn=Math.sin(q),cs=-Math.cos(q);s+='<line class="tk" x1="'+sn*100+'" y1="'+cs*100+'" x2="'+sn*(100-l)+'" y2="'+cs*(100-l)+'"/>';if(i%5===0)s+='<text class="nm" x="'+sn*80+'" y="'+(cs*80+3.5)+'">'+i+'</text>'}$("tk").innerHTML=s;
+$("cd").value=DS(Date.now());
+setLoc(loc);tick();setInterval(tick,1000);
+try{if(!localStorage.getItem("nz-loc"))$("gp").click()}catch(e){}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
