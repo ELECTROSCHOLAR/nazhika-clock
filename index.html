@@ -35,7 +35,7 @@ button{background:var(--ac);color:#fff;border:0;cursor:pointer}
 <svg viewBox="-110 -110 220 220" width="280" style="max-width:100%"><circle r="106" class="face"/><g id="tk"></g><line id="hn" class="hn" x1="0" y1="8" x2="0" y2="-55"/><line id="hv" class="hv" x1="0" y1="14" x2="0" y2="-88"/><circle r="4" class="hub"/></svg>
 <div class="mu">Top = sunrise. Thick hand: nazhika (one turn per day, 60 marks). Red hand: vinazhika (one turn per nazhika, 24 min).</div></div>
 <div class="card"><h2>Panchang · പഞ്ചാംഗം</h2><div class="g" id="pc"></div></div>
-<div class="card"><h2>Planets (sidereal, Lahiri)</h2><div class="sc"><table id="pl"></table></div></div>
+<div class="card"><h2>Planets (sidereal, Lahiri)</h2><div class="sc"><table id="pl"></table></div><div class="mu">Shown to 0.1″, but true accuracy is about 1′ (apparent geocentric positions, Lahiri mean ayanamsa).</div></div>
 
 <div class="card"><h2>Converter</h2>
 <p class="mu">Date <input type="date" id="cd"></p>
@@ -74,42 +74,48 @@ function sunrises(now){ // last and next sunrise around now
  if(cache&&cache.a<=now&&now<cache.b)return cache;
  let a=rise(new Date(now-36e5*30)),b=rise(new Date(a.getTime()+6e4));
  while(b<=now){a=b;b=rise(new Date(a.getTime()+6e4))}
- return cache={a,b}}
-const ayan=d=>23.853+0.013969*((d-Date.UTC(2000,0,1,12))/31557600000);
+ return cache={a,b,s:Astronomy.SearchRiseSet("Sun",obs(),-1,a,2).date}}
+const ayan=d=>{const T=(d-Date.UTC(2000,0,1,12))/3155760000000;return 23.85306+(5028.796195*T+1.1054348*T*T)/3600};
 function trop(b,d){const t=Astronomy.MakeTime(d);return Astronomy.Ecliptic(Astronomy.GeoVector(b,t,true)).elon}
 function sid(b,d){
  if(b==="Rahu"||b==="Ketu"){const T=(d-Date.UTC(2000,0,1,12))/3155760000000;let o=125.04452-1934.136261*T;if(b==="Ketu")o+=180;return M(o-ayan(d),360)}
  return M(trop(b,d)-ayan(d),360)}
-const fmt=l=>{const r=Math.floor(l/30),d=l%30;return B(RM[r],R[r])+" "+Math.floor(d)+"°"+pad(Math.floor((d%1)*60))+"′"};
+const fmt=l=>{const r=Math.floor(l/30),t=(l%30)*3600,mi=Math.floor(t%3600/60),sc=t%60;return B(RM[r],R[r])+" "+Math.floor(t/3600)+"°"+pad(mi)+"′"+(sc<10?"0":"")+sc.toFixed(1)+"″"};
 const nak=l=>{const x=l/(360/27),i=Math.floor(x);return B(NM[i],N[i])+" · പാദം "+(Math.floor((x%1)*4)+1)};
 let mode="std";try{mode=localStorage.getItem("nz-mode")||"std"}catch(e){}
 const MN={lmt:"LMT",sol:"Solar",std:"Device"},MT={lmt:"Local mean time (from GPS longitude)",sol:"Apparent solar time (sundial)",std:"Device standard time"};
 const eot=ms=>{const u=new Date(ms),n=Math.floor((ms-Date.UTC(u.getUTCFullYear(),0,0))/864e5),B=2*Math.PI*(n-81)/365;return(9.87*Math.sin(2*B)-7.53*Math.cos(B)-1.5*Math.sin(B))*6e4};
 const off=ms=>mode==="std"?-new Date(ms).getTimezoneOffset()*6e4:loc.lon/15*36e5+(mode==="sol"?eot(ms):0);
 const sh=ms=>new Date(+ms+off(+ms)),TT=ms=>{const d=sh(ms);return pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+":"+pad(d.getUTCSeconds())},DS=ms=>sh(ms).toISOString().slice(0,10);
-const clock=d=>TT(+d);
+const clock=d=>TT(+d),nzs=ms=>{const e=ms/6e4/24;return Math.floor(e)+" N "+Math.floor((e%1)*60)+" V"};
 function fromL(y,m,d,h,mi,sc){if(mode==="std")return new Date(y,m-1,d,h,mi,sc).getTime();const b=Date.UTC(y,m-1,d,h,mi,sc);return b-off(b-off(b))}
+const angT=(ms,k)=>{const t=new Date(ms),m=trop("Moon",t);return k==="t"?M(m-trop("Sun",t),360):M(m-ayan(t),360)};
+function endOf(k,now){const w=k==="t"?12:360/27,x0=angT(now,k),need=(Math.floor(x0/w)+1)*w-x0,dist=ms=>M(angT(ms,k)-x0,360),ok=ms=>{const v=dist(ms);return v>=need&&v<180};let lo=now,hi=now;
+ for(let i=0;i<200;i++){hi=lo+18e5;if(ok(hi))break;lo=hi}
+ for(let i=0;i<30;i++){const mid=(lo+hi)/2;ok(mid)?hi=mid:lo=mid}return hi}
+const hm=ms=>{const m=Math.round(ms/6e4);return Math.floor(m/60)+"h "+pad(m%60)+"m"},EC={t:{i:-1,e:0},n:{i:-1,e:0}};
+const EN=(k,i,now)=>{if(EC[k].i!==i||now>=EC[k].e)EC[k]={i,e:endOf(k,now)};const e=EC[k].e;return '<br><span class="mu">ends '+(DS(e)!==DS(now)?DS(e)+" ":"")+clock(new Date(e))+" · left "+hm(e-now)+" ("+nzs(e-now)+")</span>"};
 function showOff(){const m=Math.round(loc.lon*4),a=Math.abs(m);$("off").textContent="For reference, GPS longitude offset from UTC: "+(m<0?"-":"+")+Math.floor(a/60)+"h "+pad(a%60)+"m (4 min per degree). Device zone differs by "+Math.round(m+new Date().getTimezoneOffset()*-1)+" min."}
 function nz(now){const{a}=sunrises(now);const e=(now-a)/6e4/24;return{n:Math.floor(e),v:Math.floor((e%1)*60),a}}
 function tick(){
- const now=Date.now(),{a,b}=sunrises(now),e=(now-a)/6e4/24,n=Math.floor(e),v=Math.floor((e%1)*60);
+ const now=Date.now(),{a,b,s}=sunrises(now),e=(now-a)/6e4/24,n=Math.floor(e),v=Math.floor((e%1)*60);
  $("nv").textContent="N "+pad(n)+" : V "+pad(v);
  $("conv").textContent=MN[mode]+" "+clock(new Date(now))+" (device "+new Date(now).toLocaleTimeString([],{hour12:false})+")"+" · "+VM[sh(a).getUTCDay()];
  $("pb").style.width=(100*(now-a)/(b-a))+"%";
  $("hn").setAttribute("transform","rotate("+(e/60*360)+")");$("hv").setAttribute("transform","rotate("+((e%1)*360)+")");
- $("sr").textContent="Sunrise "+clock(a)+" · next "+clock(b)+" · day length from sunrise "+((b-a)/36e5).toFixed(3)+" h";
+ $("sr").textContent="Sunrise "+clock(a)+" · Sunset "+clock(s)+" · next sunrise "+clock(b);
  const d=new Date(now),S=sid("Sun",d),Mo=sid("Moon",d),df=M(Mo-S,360),ti=Math.floor(df/12),kn=Math.floor(df/6);
  const tn=B((ti<15?"ശുക്ലപക്ഷം · ":"കൃഷ്ണപക്ഷം · ")+(ti===14?"പൗർണമി":ti===29?"അമാവാസി":TM[ti%15]),(ti<15?"Shukla ":"Krishna ")+(ti===14?"Purnima":ti===29?"Amavasya":T[ti%15]));
  const kr=kn===0?"Kimstughna":kn>=57?["Shakuni","Chatushpada","Naga"][kn-57]:K[(kn-1)%7];
  const y=Y[Math.floor(M(S+Mo,360)/(360/27))];
- const mr=Math.floor(Mo/30),sr=Math.floor(sid("Sun",a)/30);
- const items=[["തിഥി · Tithi",tn],["നക്ഷത്രം · Nakshatra",nak(Mo)],["യോഗം · Yoga",y],["കരണം · Karana",kr],["വാരം · Vara",B(VM[sh(a).getUTCDay()],V[sh(a).getUTCDay()])],["ചന്ദ്രരാശി · Moon rashi",B(RM[mr],R[mr])],["മലയാള മാസം (approx.)",B(RM[sr],R[sr])]];
+ const wd=sh(a).getUTCDay(),pt=(s-a)/8,sl=k=>{const x=+a+(k-1)*pt;return clock(new Date(x))+"–"+clock(new Date(x+pt))},mr=Math.floor(Mo/30),sr=Math.floor(sid("Sun",a)/30);
+ const items=[["തിഥി · Tithi",tn+EN("t",ti,now)],["നക്ഷത്രം · Nakshatra",nak(Mo)+EN("n",Math.floor(Mo/(360/27)),now)],["യോഗം · Yoga",y],["കരണം · Karana",kr],["വാരം · Vara",B(VM[sh(a).getUTCDay()],V[sh(a).getUTCDay()])],["ചന്ദ്രരാശി · Moon rashi",B(RM[mr],R[mr])],["മലയാള മാസം (approx.)",B(RM[sr],R[sr])],["സൂര്യാസ്തമയം · Sunset",clock(s)],["ദിനമാനം · Dinamana",nzs(s-a)],["രാത്രിമാനം · Ratrimana",nzs(b-s)],["രാഹുകാലം · Rahu Kalam",sl([8,2,7,5,6,4,3][wd])],["യമഗണ്ഡം · Yamagandam",sl([5,4,3,2,1,7,6][wd])],["ഗുളികകാലം · Gulika",sl([7,6,5,4,3,2,1][wd])]];
  $("pc").innerHTML=items.map(x=>"<div><b>"+x[0]+"</b>"+x[1]+"</div>").join("");
  const d2=new Date(now+36e5);
- let h="<tr><th>ഗ്രഹം</th><th>രാശി · സ്ഥാനം</th><th>നക്ഷത്രം</th><th></th></tr>";
+ let h="<tr><th>ഗ്രഹം</th><th>രാശി · സ്ഥാനം</th><th>നക്ഷത്രം</th><th>വേഗം · Speed</th></tr>";
  const PL=P.concat(["Rahu","Ketu"]);for(const p of PL){const l=sid(p,d);let r="";
-  if(!["Sun","Moon","Rahu","Ketu"].includes(p)){r=M(sid(p,d2)-l+180,360)-180<0?"℞":""} if(p==="Rahu"||p==="Ketu")r="℞";
-  h+="<tr><td>"+B(PM[PL.indexOf(p)],p)+"</td><td>"+fmt(l)+"</td><td>"+nak(l)+"</td><td>"+r+"</td></tr>"}
+  const sp=(M(sid(p,d2)-l+180,360)-180)*24;r=sp<0?"℞":"";
+  h+="<tr><td>"+B(PM[PL.indexOf(p)],p)+"</td><td>"+fmt(l)+"</td><td>"+nak(l)+"</td><td>"+r+" "+sp.toFixed(3)+"°/day</td></tr>"}
  $("pl").innerHTML=h}
 function dayRise(ds){const [y,m,d]=ds.split("-").map(Number);return rise(new Date(fromL(y,m,d,0,0,0)))}
 $("b1").onclick=()=>{if(!$("cd").value)return;const a=dayRise($("cd").value),ms=($("cn").value*24*60+$("cv").value*24)*1000,t=new Date(a.getTime()+ms);
